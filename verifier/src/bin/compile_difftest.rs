@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use serde_json::Value;
 use ligero_verifier::claim::parse_claim_set;
 use ligero_verifier::handlers::compile_claims;
-use ligero_verifier::field::P;
+use ligero_verifier::field::{add, P};
 
 fn hexbytes(s: &str) -> Vec<u8> {
     (0..s.len() / 2).map(|i| u8::from_str_radix(&s[2 * i..2 * i + 2], 16).unwrap()).collect()
@@ -55,7 +55,7 @@ fn main() {
         for fam in &cons.families {
             fam.emit_global(&mut |row, slot, cid, coef| {
                 let e = lin.entry((row, slot, cid)).or_insert(0);
-                *e = (*e + coef) % P;
+                *e = add(*e, coef);
             });
         }
         let mut lin_v: Vec<[u64; 4]> = lin.iter().filter(|(_, &v)| v != 0)

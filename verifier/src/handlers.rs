@@ -128,6 +128,51 @@ fn rope_cos_sin(seq: usize, d_h: usize, s_x: u64, base: f64, pos_off: usize) -> 
 fn compile_op(cl: &Claim, ci: usize, s_op: &[u8], b: &mut Build, cfg: &Config) {
     let ell = cfg.ell as usize;
     match cl.op.as_str() {
+        "IndicatorClaim" => {
+            let l = cl.scalar("length") as usize;
+            let g = cl.var("gamma");
+            let sh = cl.var("shifted");
+            assert!(l > 0, "IndicatorClaim: empty cap");
+            assert_eq!(g.length, l);
+            assert_eq!(sh.length, l);
+            let base = b.nxt; b.nxt += l + 1;
+            // Dummy cid at base keeps the shifted identity nonnegative.
+            // sh[i] - g[i+1] = 0; sh[l-1] = 0.
+            b.emit_id(sh, base + 1, 1, ell);
+            let mut coefs = vec![P - 1; l]; coefs[0] = 0;
+            b.push_family(g, ell, Expander::Weighted { cid_base: base, coefs });
+            b.emit_quad(g, g, g, P - 1, 0, l, ell);
+            b.emit_quad(sh, g, sh, P - 1, 0, l, ell);
+        }
+        "MaskedZeroClaim" => {
+            let rows = cl.scalar("rows") as usize;
+            let cols = cl.scalar("cols") as usize;
+            assert!(rows > 0 && cols > 0, "MaskedZeroClaim: empty cap");
+            let row_mask = cl.boolean("row_mask");
+            let (axis, other) = if row_mask { (rows, cols) } else { (cols, rows) };
+            let mat = cl.var("matrix"); let g = cl.var("gamma");
+            let v = cl.var("v"); let masked = cl.var("masked");
+            assert_eq!(mat.length, rows.checked_mul(cols).expect("matrix cap overflow"));
+            for var in [g, v, masked] { assert_eq!(var.length, axis); }
+            let project = op_vec(s_op, ci, "project", other);
+            let pin = op_vec(s_op, ci, "pin", axis);
+            let neg_project: Vec<u64> = project.iter().map(|x| (P - x) % P).collect();
+            let base = b.nxt; b.nxt += axis + 1;
+            b.emit_id(v, base, 1, ell);
+            if row_mask {
+                b.emit_rowsum(mat, base, cols, &neg_project, ell);
+            } else {
+                // A single-head transposed matvec using the existing expander.
+                b.push_family(mat, ell, Expander::FreivaldsB {
+                    base, k: cols, n: rows, h: 1, kk: cols,
+                    transpose_b: true, neg_rho: Arc::new(neg_project),
+                });
+            }
+            b.emit_quad(g, v, masked, P - 1, 0, axis, ell);
+            b.emit_rowsum(v, base + axis, axis, &pin, ell);
+            let neg_pin: Vec<u64> = pin.iter().map(|x| (P - x) % P).collect();
+            b.emit_rowsum(masked, base + axis, axis, &neg_pin, ell);
+        }
         "AddClaim" => {
             let l = cl.scalar("length") as usize;
             let base = b.nxt; b.nxt += l;

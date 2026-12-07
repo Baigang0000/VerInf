@@ -22,6 +22,8 @@ sys.path.insert(0, str(HERE.parent))
 
 import torch
 
+from architecture_claims import IndicatorClaim, MaskedZeroClaim
+
 import protocol                       # shared op-challenge derivation (op_vec / challenge)
 from core import (
     P, GLOBAL_G,
@@ -2426,4 +2428,9 @@ AUX_FNS.update({
     RoPEClaim:             rope_aux,
     EmbeddingLookupClaim:  embedding_lookup_aux,
 })
+
+# Architecture-private dimensions and canonical padding, built from existing
+# packet kinds. Keep registration after the core claim registries are ready.
+from architecture_claims import register as _register_architecture_claims
+_register_architecture_claims()
 

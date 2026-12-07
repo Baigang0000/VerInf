@@ -24,3 +24,5 @@ verifier/target/
 proof*.json
 logits*.npy
 .claude/
+# Workspace-local dependency cache used for CPU Rust verification.
+.build-cargo/
